@@ -4,8 +4,6 @@ from core.logger import logger
 from schemas.recognizer import RecognitionResponse
 import asyncio
 
-
-
 router = APIRouter(prefix="/recognizer", tags=["recognizer"])
 
 @router.websocket("/ws")

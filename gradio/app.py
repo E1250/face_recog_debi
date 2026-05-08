@@ -1,90 +1,87 @@
 import gradio as gr
 import numpy as np
-import asyncio
-import json
-import base64
 import cv2
 from websockets import connect
-import time
+from websockets.exceptions import ConnectionClosed
 
-WEBSOCKET_URL = "ws://localhost:8765"   # ← Change if your port is different
+WEBSOCKET_URL = "ws://localhost:8000/api/v1/recognizer/ws"
 
-# Global connection
+# Keep one websocket connection and recreate it only on failure.
 ws_conn = None
+ws_connecting = False
+
+
+async def get_or_create_connection():
+    global ws_conn, ws_connecting
+    if ws_conn is not None:
+        return ws_conn
+
+    if ws_connecting:
+        return None
+
+    try:
+        ws_connecting = True
+        print(f"Connecting to {WEBSOCKET_URL}...")
+        ws_conn = await connect(WEBSOCKET_URL, ping_interval=10, ping_timeout=30)
+        print("WebSocket connected.")
+        return ws_conn
+    except Exception as e:
+        print(f"Connection failed: {e}")
+        ws_conn = None
+        return None
+    finally:
+        ws_connecting = False
+
 
 async def send_to_websocket(frame: np.ndarray):
     global ws_conn
     if frame is None:
         return
-    
+
     try:
-        # Convert to JPEG
-        success, buffer = cv2.imencode('.jpg', frame, [cv2.IMWRITE_JPEG_QUALITY, 80])
+        success, jpeg_bytes = cv2.imencode('.jpg', frame, [cv2.IMWRITE_JPEG_QUALITY, 82])
         if not success:
             return
-            
-        b64 = base64.b64encode(buffer).decode('utf-8')
-
-        data = {
-            "type": "frame",
-            "timestamp": time.time(),
-            "image": b64
-        }
-
-        if ws_conn is None or ws_conn.closed:
-            ws_conn = await connect(WEBSOCKET_URL)
-            print(f"✅ Connected to {WEBSOCKET_URL}")
-
-        await ws_conn.send(json.dumps(data))
-        
+        conn = await get_or_create_connection()
+        if conn:
+            await conn.send(jpeg_bytes.tobytes())
+    except ConnectionClosed:
+        ws_conn = None
     except Exception as e:
-        print(f"Send failed: {e}")
+        print(f"Send error: {e}")
+        ws_conn = None
 
 
-def on_frame(frame: np.ndarray):
-    """This runs for every new frame from camera"""
-    if frame is not None:
-        # Send without blocking Gradio
-        try:
-            loop = asyncio.get_event_loop()
-            asyncio.run_coroutine_threadsafe(send_to_websocket(frame), loop)
-        except:
-            pass
-    return frame   # show preview
+async def on_frame(frame: np.ndarray):
+    await send_to_websocket(frame)
+    return frame
 
 
 # ================== Gradio UI ==================
-with gr.Blocks(title="Direct Webcam Stream") as demo:
-    gr.Markdown("# Direct Webcam Stream to WebSocket\nNo recording needed")
+with gr.Blocks(title="Webcam Stream") as demo:
+    gr.Markdown("# Webcam -> WebSocket")
 
     with gr.Row():
-        input_img = gr.Image(
+        live = gr.Image(
             sources=["webcam"],
             type="numpy",
             streaming=True,
-            height=480,
+            height=520,
             label="Live Camera"
         )
         
-        preview_img = gr.Image(
-            type="numpy",
-            label="Preview",
-            height=480
-        )
+        preview = gr.Image(type="numpy", label="Preview", height=520)
 
-    # This is the key part - direct streaming
-    input_img.stream(
+    live.stream(
         fn=on_frame,
-        inputs=input_img,
-        outputs=preview_img,
-        stream_every=0.1,      # 10 FPS - you can try 0.05 for faster
+        inputs=live,
+        outputs=preview,
+        stream_every=0.12,
         time_limit=3600
     )
 
-    gr.Markdown("**Frames are being sent live to your WebSocket**")
-
 if __name__ == "__main__":
-    print("Gradio:", gr.__version__)
+    print("Gradio version:", gr.__version__)
     demo.launch(
         server_name="127.0.0.1",
         server_port=7860,
