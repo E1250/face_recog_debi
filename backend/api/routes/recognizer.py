@@ -1,9 +1,10 @@
-from fastapi import APIRouter, WebSocket, WebSocketDisconnect, Depends
-from typing import Dict
-import json
+from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
 from core.logger import logger
 from schemas.recognizer import RecognitionResponse
+import asyncio
+
+
 
 router = APIRouter(prefix="/recognizer", tags=["recognizer"])
 
@@ -15,28 +16,26 @@ async def websocket_recognizer(websocket: WebSocket):
 
     try:
         while True:
-            # Receive frame as binary + optional JSON metadata
-            data = await websocket.receive()
+            # Receive frame as binary
+            message = await websocket.receive()
             
-            if data["type"] == "websocket.disconnect":
-                break
+            if message["type"] == "websocket.disconnect": break
 
-            if "bytes" in data:
-                frame_bytes = data["bytes"]
-                metadata = {}
-                
-                # Optional text message for metadata (JSON)
-                if "text" in data:
-                    try:
-                        metadata = json.loads(data["text"])
-                    except:
-                        pass
+            if "bytes" in message:
+                # BINARY FRAME (Recommended: JPEG bytes)
+                frame_bytes: bytes = message["bytes"]
 
-                # TODO pass the frame into frame processor. 
+                # Optional metadata sent just before the frame (last text message)
+                metadata = getattr(websocket, "_last_metadata", {})
+
+                print("I received a frame")
+                result = {}
                 # result = await frame_processor.process_frame(frame_bytes, metadata)
-                
-                # Send back result as JSON
-                await websocket.send_json(result)
+
+                await websocket.send_json({
+                    **result,
+                    "timestamp": asyncio.get_event_loop().time()
+                })
 
     except WebSocketDisconnect:
         logger.info("client_disconnected", client=websocket.client)

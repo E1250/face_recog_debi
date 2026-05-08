@@ -1,3 +1,6 @@
 fastapi[standard]
 pydantic-settings[dotenv]
 structlog
+opencv-python
+gradio
+websockets
