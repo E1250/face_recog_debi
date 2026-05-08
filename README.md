@@ -1,0 +1,1 @@
+first, we created conda env and installed fastapi websocket for streaming. 
