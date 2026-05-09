@@ -1,10 +1,12 @@
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
+from services.frame_processor import FrameProcessor
 from core.logger import logger
-from schemas.recognizer import RecognitionResponse
 import asyncio
 
 router = APIRouter(prefix="/recognizer", tags=["recognizer"])
+
+frame_processor = FrameProcessor()
 
 @router.websocket("/ws")
 async def websocket_recognizer(websocket: WebSocket):
@@ -27,8 +29,8 @@ async def websocket_recognizer(websocket: WebSocket):
                 metadata = getattr(websocket, "_last_metadata", {})
 
                 print("I received a frame")
-                result = {}
-                # result = await frame_processor.process_frame(frame_bytes, metadata)
+                # result = {}
+                result = await frame_processor.process_frame(frame_bytes, metadata)
 
                 await websocket.send_json({
                     **result,

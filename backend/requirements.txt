@@ -4,3 +4,5 @@ structlog
 opencv-python
 gradio
 websockets
+ultralytics
+mediapipe

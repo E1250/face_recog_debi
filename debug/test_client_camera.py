@@ -8,7 +8,7 @@ async def test_with_camera():
     uri = "ws://localhost:8000/api/v1/recognizer/ws"
     
     async with websockets.connect(uri) as ws:
-        print("✅ Connected to WebSocket")
+        print("Connected to WebSocket")
 
         # Send metadata once
         await ws.send(json.dumps({
@@ -40,12 +40,13 @@ async def test_with_camera():
                 
                 print(f"[{datetime.now().strftime('%H:%M:%S')}] "
                       f"Detections: {len(result.get('detections', []))} | "
+                      f"Saved: {result.get('saved_faces_count', 0)} | "
                       f"Shape: {result.get('frame_shape')}")
 
                 await asyncio.sleep(0.03)  # ~30 FPS
 
         except KeyboardInterrupt:
-            print("\n🛑 Stopped by user")
+            print("\nStopped by user")
         finally:
             cap.release()
 
